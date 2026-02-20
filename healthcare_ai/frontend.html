@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Healthcare AI</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f7fa;
+      margin: 0;
+      padding: 0;
+    }
+
+    header {
+      background: #1e3a8a;
+      color: white;
+      padding: 15px;
+      text-align: center;
+      font-size: 22px;
+    }
+
+    .container {
+      display: flex;
+      height: calc(100vh - 60px);
+    }
+
+    .sidebar {
+      width: 220px;
+      background: #111827;
+      color: white;
+      padding: 20px;
+    }
+
+    .mode {
+      padding: 10px;
+      margin-bottom: 10px;
+      background: #1f2933;
+      cursor: pointer;
+      border-radius: 6px;
+      text-align: center;
+    }
+
+    .mode:hover {
+      background: #2563eb;
+    }
+
+    .main {
+      flex: 1;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-box {
+      flex: 1;
+      background: white;
+      border-radius: 10px;
+      padding: 15px;
+      overflow-y: auto;
+      margin-bottom: 10px;
+    }
+
+    .input-bar {
+      display: flex;
+      gap: 10px;
+    }
+
+    input {
+      flex: 1;
+      padding: 10px;
+      font-size: 16px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+
+    button {
+      padding: 10px 15px;
+      border: none;
+      background: #2563eb;
+      color: white;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    .media {
+      margin-top: 10px;
+    }
+
+    video {
+      width: 100%;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>Healthcare Conversational AI</header>
+
+<div class="container">
+
+  <div class="sidebar">
+    <div class="mode" onclick="setMode('firstaid')">🚑 First Aid</div>
+    <div class="mode" onclick="setMode('drug')">💊 Drug Info</div>
+    <div class="mode" onclick="setMode('hospital')">🏥 Hospital</div>
+  </div>
+
+  <div class="main">
+    <div class="chat-box" id="chat"></div>
+
+    <div class="input-bar">
+      <input id="input" placeholder="Ask your question">
+      <button onclick="ask()">Ask</button>
+      <button onclick="startListening()">🎤</button>
+    </div>
+
+    <div class="media">
+      <video id="video" autoplay loop muted></video>
+    </div>
+
+    <div class="media">
+      <input type="file" id="image">
+      <button onclick="scan()">Scan Medicine</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let mode = "firstaid";
+
+function setMode(m) {
+  mode = m;
+  document.getElementById("chat").innerHTML =
+    "<b>Switched to:</b> " + m.toUpperCase();
+}
+
+function speak(text) {
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+}
+
+function startListening() {
+  const rec = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+  rec.onresult = e => {
+    document.getElementById("input").value = e.results[0][0].transcript;
+    ask();
+  };
+  rec.start();
+}
+
+async function ask() {
+  const text = document.getElementById("input").value;
+
+  const res = await fetch(`http://127.0.0.1:8000/chat/${mode}`, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({text})
+  });
+
+  const data = await res.json();
+  document.getElementById("chat").innerHTML +=
+    "<p><b>You:</b> " + text + "</p>" +
+    "<p><b>AI:</b> " + data.response + "</p>";
+
+  speak(data.response);
+  loadVideo(text.toLowerCase());
+}
+
+function loadVideo(text) {
+  const map = {
+    "bleeding": "frontend/animations/bleeding.mp4",
+    "cpr": "frontend/animations/cpr.mp4",
+    "choking": "frontend/animations/choking.mp4",
+    "burn": "frontend/animations/burns.mp4"
+  };
+
+  for (let key in map) {
+    if (text.includes(key) && mode=="firstaid") {
+      const v = document.getElementById("video");
+      v.src = map[key];
+      v.play();
+    }
+  }
+}
+
+async function scan() {
+  const file = document.getElementById("image").files[0];
+  const fd = new FormData();
+  fd.append("file", file);
+
+  const res = await fetch("http://127.0.0.1:8000/ocr", {
+    method: "POST",
+    body: fd
+  });
+
+  const data = await res.json();
+  document.getElementById("chat").innerHTML +=
+    "<p><b>Detected:</b> " + data.extracted + "</p>" +
+    "<p><b>AI:</b> " + data.response + "</p>";
+
+  speak(data.response);
+}
+</script>
+
+</body>
+</html>
